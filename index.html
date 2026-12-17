@@ -3,200 +3,165 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Lara Smile Teklif</title>
-<meta name="description" content="Lara Smile fiyat teklifi hazırlama aracı">
-<meta name="theme-color" content="#0F7C7A">
+<title>Lara Smile Tedavi Planı</title>
+<meta name="theme-color" content="#10263A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="LS Teklif">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="assets/icons/icon-192.png">
-<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-<link rel="preload" as="font" type="font/woff2" href="fonts/geist-latin-400-normal.woff2" crossorigin>
-<link rel="preload" as="font" type="font/woff2" href="fonts/geist-latin-600-normal.woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body data-branch="standard" data-view="quote" data-step="items">
+<body data-view="plan">
 
-<header class="topbar">
-  <div class="brand-tile" id="brandTile" aria-hidden="true"></div>
-  <div class="seg seg-branch" id="branchSeg" role="group" aria-label="Şube">
-    <button type="button" data-branch="standard" aria-pressed="true">Lara Smile</button>
-    <button type="button" data-branch="premium" aria-pressed="false">Premium</button>
-  </div>
-  <nav class="topnav seg" aria-label="Bölümler">
-    <button type="button" data-view="quote" aria-pressed="true">Teklif</button>
-    <button type="button" data-view="prices" aria-pressed="false">Fiyatlar</button>
-    <button type="button" data-view="settings" aria-pressed="false">Ayarlar</button>
-  </nav>
-  <span class="grow"></span>
-  <div class="seg seg-cur" id="curSeg" role="group" aria-label="Para birimi">
-    <button type="button" data-cur="GBP" aria-pressed="true">£</button>
-    <button type="button" data-cur="EUR" aria-pressed="false">€</button>
+<header class="top">
+  <div class="top-in">
+    <div class="brand" id="brand"></div>
+    <nav class="tabs" id="tabs" aria-label="Bölümler">
+      <button type="button" data-view="plan" class="on"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM12 5v14M5 12h14"/></svg><span>Plan</span><em id="tabTotal"></em></button>
+      <button type="button" data-view="doc"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg><span>Belge</span></button>
+      <button type="button" data-view="set"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></svg><span>Ayarlar</span></button>
+    </nav>
+    <div class="top-act">
+      <span class="planno" id="planNo"></span>
+      <button type="button" class="ghost-w" id="btnNew">Yeni plan</button>
+    </div>
   </div>
 </header>
 
 <main>
-  <!-- ======================= TEKLİF ======================= -->
-  <section class="view" id="view-quote" aria-label="Teklif">
-    <div class="stepbar">
-      <div class="seg" role="tablist" aria-label="Adım">
-        <button type="button" role="tab" data-step="items" aria-selected="true">Tedaviler <span class="count" id="stepCount" data-zero="true">0</span></button>
-        <button type="button" role="tab" data-step="sheet" aria-selected="false">Teklif</button>
-      </div>
-    </div>
-
-    <div class="quote-grid">
-      <!-- Tedavi seçimi -->
-      <div class="pane pane-items" id="pane-items">
-        <div class="toolbar">
-          <label class="search">
-            <span class="sr">Tedavi ara</span>
-            <span id="searchIcon"></span>
-            <input id="q" type="search" placeholder="Tedavi ara" autocomplete="off" enterkeyhint="search">
-            <button type="button" id="qClear" aria-label="Aramayı temizle" hidden></button>
-          </label>
-          <div class="chips" id="chips" role="group" aria-label="Kategori"></div>
-        </div>
-        <div id="itemsHost"></div>
-        <div class="empty" id="itemsEmpty" hidden>
-          <span id="emptyIcon"></span>
-          <p id="emptyText">Eşleşen tedavi yok.</p>
-          <button type="button" class="btn small" id="emptyReset">Filtreleri temizle</button>
-        </div>
-        <div class="dock" id="dock">
-          <div class="dock-sum">
-            <span id="dockCount">Henüz tedavi seçilmedi</span>
-            <strong id="dockTotal">£0</strong>
-          </div>
-          <button type="button" class="btn primary" id="dockNext" disabled>Teklife geç <span id="dockArrow"></span></button>
-        </div>
-      </div>
-
-      <!-- Teklif sayfası -->
-      <div class="pane pane-sheet" id="pane-sheet">
-        <div class="sheet-tools">
-          <span class="small-note" id="quoteNoLabel"></span>
-          <button type="button" class="btn small ghost" id="newQuote"><span id="newIcon"></span> Yeni teklif</button>
-        </div>
-
-        <form class="panel" id="sheetForm" autocomplete="off" onsubmit="return false">
-          <h3>Teklif bilgileri</h3>
-          <div class="form-grid">
-            <label class="field"><span>Hasta adı</span>
-              <input class="input" name="patient" type="text" placeholder="Örn. Sarah Johnson" autocapitalize="words" enterkeyhint="next">
-            </label>
-            <label class="field"><span>Koordinatör</span>
-              <input class="input" name="coordinator" type="text" placeholder="Ad Soyad" autocapitalize="words" enterkeyhint="next">
-            </label>
-            <div class="row2">
-              <label class="field"><span>Geçerlilik (gün)</span>
-                <input class="input num" name="validDays" type="number" inputmode="numeric" min="1" max="365">
-              </label>
-              <div class="field"><span class="lbl">Son geçerlilik</span>
-                <div class="input num" id="validUntil" style="display:flex;align-items:center;background:var(--surface-2)"></div>
-              </div>
+  <!-- ========== PLAN ========== -->
+  <section class="view" id="v-plan">
+    <div class="plan-grid">
+      <div class="col-main">
+        <div class="card chart-card">
+          <div class="card-h">
+            <h2>Diş şeması</h2>
+            <div class="qs">
+              <button type="button" data-q="upper">Üst</button>
+              <button type="button" data-q="lower">Alt</button>
+              <button type="button" data-q="all">Tümü</button>
+              <button type="button" data-q="none">Temizle</button>
             </div>
           </div>
-        </form>
+          <div class="chart" id="chart"></div>
+          <div class="selbar" id="selbar"></div>
+          <form class="typed" id="typed" autocomplete="off">
+            <input id="typedIn" inputmode="numeric" placeholder="Numara yaz: 11 12 21 veya 11-14" aria-label="Diş numaraları">
+            <button type="submit">Seç</button>
+          </form>
+        </div>
 
-        <section class="panel" id="discountPanel">
-          <h3>İndirim</h3>
-          <div class="seg disc-modes" id="discMode" role="group" aria-label="İndirim türü">
-            <button type="button" data-mode="percent" aria-pressed="true">Yüzde</button>
-            <button type="button" data-mode="amount" aria-pressed="false">Tutar</button>
-          </div>
-          <div class="disc-row">
-            <div class="presets" id="presets"></div>
-            <label class="field"><span id="discValLabel">İndirim yüzdesi</span>
-              <span class="input-affix" id="discAffix"><input class="input num" id="discValue" type="number" inputmode="decimal" min="0" step="any" placeholder="0"><span class="affix" id="discUnit">%</span></span>
-            </label>
-            <label class="field"><span>Tekliftteki açıklama</span>
-              <input class="input" id="discDesc" type="text" placeholder="Special discount">
-            </label>
-          </div>
-        </section>
-
-        <section class="panel">
-          <h3>Hastaya not</h3>
-          <label class="field"><span class="sr">Hastaya not</span>
-            <textarea class="textarea" id="patientNote" rows="3" placeholder="Örn. 1. ziyaret: muayene, implant ve geçici kronlar. 2. ziyaret: kalıcı kronlar."></textarea>
-            <small>İngilizce yaz, teklifte olduğu gibi görünür. Ziyaret dağılımını buraya yazabilirsin.</small>
-          </label>
-        </section>
-
-        <div class="sheet-tools"><span class="small-note">Önizleme</span></div>
-        <div id="preview"></div>
-
-        <div class="actions" id="actions">
-          <button type="button" class="btn primary" id="btnPdf"><span id="pdfIcon"></span> PDF</button>
-          <button type="button" class="btn" id="btnDocx"><span id="docxIcon"></span> Word</button>
+        <div class="card pick-card">
+          <div class="card-h"><h2>Tedavi seç</h2><button type="button" class="link" id="btnCustom">+ Özel kalem</button></div>
+          <div class="cats" id="cats"></div>
+          <div class="items" id="items"></div>
         </div>
       </div>
+
+      <aside class="col-side">
+        <div class="card pat-card">
+          <div class="card-h"><h2>Hasta</h2></div>
+          <label class="f first"><span>Ad soyad *</span><input id="qName" autocomplete="off" placeholder="Hasta adı"></label>
+          <div class="two">
+            <label class="f"><span>Pasaport / kimlik no</span><input id="qId" autocomplete="off"></label>
+            <label class="f"><span>Doğum tarihi</span><input id="qDob" type="date"></label>
+          </div>
+          <label class="f"><span>Diş hekimi</span><input id="qDent" list="dentList" autocomplete="off" placeholder="Dr. ..."></label>
+        </div>
+        <div class="card plan-card">
+          <div class="card-h"><h2>Tedavi planı</h2><button type="button" class="link" id="btnUndo">Geri al</button></div>
+          <div id="planList"></div>
+          <div id="totals"></div>
+          <div class="plan-exp"><button type="button" class="btn pri" id="btnPdf2"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>PDF indir</button><button type="button" class="btn" id="btnDocx2"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Word indir</button></div>
+        </div>
+      </aside>
     </div>
   </section>
 
-  <!-- ======================= FİYATLAR ======================= -->
-  <section class="view" id="view-prices" aria-label="Fiyatlar">
-    <div class="view-head">
-      <h2>Fiyat listesi</h2>
-      <p class="hint">Fiyatları buradan elle değiştirebilirsin. Değişiklikler bu cihazda kalır. Tüm cihazlarda güncellemek için "prices.js indir" dosyasını GitHub'daki data/prices.js ile değiştir.</p>
-    </div>
-    <div class="status-line" id="priceStatus"></div>
-    <div class="price-tools">
-      <button type="button" class="btn small primary" id="addItem"></button>
-      <label class="btn small file-btn" id="importLabel"><input type="file" id="importXlsx" accept=".xlsx,.xls,.csv"></label>
-      <button type="button" class="btn small" id="exportXlsx"></button>
-      <button type="button" class="btn small" id="exportJs"></button>
-      <button type="button" class="btn small ghost danger" id="resetPrices"></button>
-    </div>
-    <div id="priceHost"></div>
-  </section>
-
-  <!-- ======================= AYARLAR ======================= -->
-  <section class="view" id="view-settings" aria-label="Ayarlar">
-    <div class="view-head">
-      <h2>Ayarlar</h2>
-      <p class="hint">Bu bilgiler teklifin alt kısmında görünür ve bu cihazda saklanır.</p>
-    </div>
-    <form class="settings-grid" id="settingsForm" autocomplete="off" onsubmit="return false">
-      <label class="field"><span>Varsayılan koordinatör</span><input class="input" name="coordinator" placeholder="Ad Soyad"></label>
-      <label class="field"><span>Telefon / WhatsApp</span><input class="input" name="phone" inputmode="tel" placeholder="+90 5xx xxx xx xx"></label>
-      <label class="field"><span>E-posta</span><input class="input" name="email" inputmode="email" autocapitalize="off" placeholder="info@larasmile.com"></label>
-      <label class="field"><span>Web sitesi</span><input class="input" name="website" inputmode="url" autocapitalize="off" placeholder="www.larasmile.com"></label>
-      <label class="field"><span>Adres</span><input class="input" name="address" placeholder="Lara, Antalya"></label>
-      <label class="field"><span>Varsayılan geçerlilik süresi (gün)</span><input class="input num" name="validDays" type="number" inputmode="numeric" min="1" max="365"></label>
-      <label class="field"><span>Teklif alt notu</span><textarea class="textarea" name="terms" rows="4"></textarea></label>
-      <div class="panel" style="margin:0">
-        <h3>Logolar</h3>
-        <p class="hint">PNG ya da JPG yükle. Logo yoksa yazı logosu kullanılır. Logolar bu cihazda saklanır.</p>
-        <div class="form-grid" id="logoSlots"></div>
+  <!-- ========== BELGE ========== -->
+  <section class="view" id="v-doc" hidden>
+    <div class="doc-grid">
+      <div class="doc-form">
+        <div class="card">
+          <h2>Hasta</h2>
+          <label class="f"><span>Ad soyad *</span><input id="pName" autocomplete="off" placeholder="Hasta adı"></label>
+          <div class="two">
+            <label class="f"><span>Doğum tarihi</span><input id="pDob" type="date"></label>
+            <label class="f"><span>Pasaport / kimlik no</span><input id="pId" autocomplete="off"></label>
+          </div>
+          <label class="f"><span>Telefon</span><input id="pPhone" type="tel" autocomplete="off"></label>
+        </div>
+        <div class="card">
+          <h2>Klinik</h2>
+          <div class="seg" id="branchSeg"><button type="button" data-b="standard">Lara Smile</button><button type="button" data-b="premium">Lara Smile Premium</button></div>
+          <label class="f"><span>Diş hekimi</span><input id="dDentist" list="dentList" autocomplete="off" placeholder="Dr. ..."></label>
+          <datalist id="dentList"></datalist>
+          <label class="f"><span>Koordinatör</span><input id="dCoord" autocomplete="off"></label>
+          <label class="f"><span>Not (belgede görünür)</span><textarea id="dNotes" rows="3" placeholder="Örn: Tedavi 2 seansta tamamlanır."></textarea></label>
+        </div>
       </div>
-      <div class="saved-note" id="savedNote" aria-live="polite"></div>
-    </form>
+      <div class="doc-out">
+        <div class="card exp">
+          <div class="exp-sum" id="expSum"></div>
+          <div class="exp-btns">
+            <button type="button" class="btn pri" id="btnPdf"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>PDF indir</button>
+            <button type="button" class="btn" id="btnDocx"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Word indir</button>
+            <button type="button" class="btn ghost" id="btnPrint">Yazdır</button>
+          </div>
+        </div>
+        <div class="sheetwrap" id="sheetWrap"><div class="sheet" id="sheet" lang="en"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== AYARLAR ========== -->
+  <section class="view" id="v-set" hidden>
+    <div class="set-grid">
+      <div class="card">
+        <h2>Genel</h2>
+        <label class="f"><span>Para birimi (fiyatlar bu birimde girilir)</span>
+          <select id="sCur"><option value="GBP">GBP, £</option><option value="EUR">EUR, €</option><option value="USD">USD, $</option><option value="TRY">TRY</option></select></label>
+        <label class="f"><span>Varsayılan koordinatör</span><input id="sCoord"></label>
+        <label class="f"><span>Diş hekimleri (her satıra bir isim)</span><textarea id="sDent" rows="3" placeholder="Dr. ..."></textarea></label>
+      </div>
+      <div class="card">
+        <h2>Belge alt bilgisi</h2>
+        <div class="two">
+          <label class="f"><span>Telefon</span><input id="sPhone"></label>
+          <label class="f"><span>E-posta</span><input id="sEmail"></label>
+        </div>
+        <label class="f"><span>Web sitesi</span><input id="sWeb"></label>
+        <label class="f"><span>Adres</span><input id="sAddr"></label>
+        <div class="logos" id="logos"></div>
+      </div>
+      <div class="card wide">
+        <div class="card-h"><h2>Fiyat listesi</h2><button type="button" class="link" id="btnPriceReset">Varsayılana dön</button></div>
+        <p class="hint">Fiyatlar örnektir, kendi fiyatlarınla değiştir. Değişiklikler bu cihazda saklanır. Birim: diş başına, çene başına veya adet.</p>
+        <div id="priceEd"></div>
+      </div>
+      <div class="card wide">
+        <div class="card-h"><h2>Belge metinleri (İngilizce)</h2><button type="button" class="link" id="btnTextReset">Varsayılana dön</button></div>
+        <label class="f"><span>Hasta beyanı (imza kutusu)</span><textarea id="sDecl" rows="3"></textarea></label>
+        <p class="hint">Hukuki metni kendi hukuk danışmanına kontrol ettir.</p>
+      </div>
+    </div>
   </section>
 </main>
 
-<nav class="tabbar" aria-label="Bölümler">
-  <button type="button" data-view="quote" aria-current="page"><span data-ic="receipt"></span>Teklif</button>
-  <button type="button" data-view="prices"><span data-ic="tag"></span>Fiyatlar</button>
-  <button type="button" data-view="settings"><span data-ic="gear"></span>Ayarlar</button>
-</nav>
-
+<dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 
-<script src="js/icons.js"></script>
-<script src="data/prices.js"></script>
-<script src="data/config.js"></script>
+<script src="js/logo-data.js"></script>
+<script src="js/data.js"></script>
 <script src="js/core.js"></script>
-<script src="js/quote.js"></script>
-<script src="js/manage.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/fonts.js"></script>
 <script src="js/export-pdf.js"></script>
 <script src="js/export-docx.js"></script>
-<script src="js/app.js"></script>
+<script src="js/ui.js"></script>
 <script src="vendor/jspdf.umd.min.js" defer></script>
 <script src="vendor/docx.umd.js" defer></script>
-<script src="vendor/xlsx.full.min.js" defer></script>
 </body>
 </html>

@@ -1,213 +1,125 @@
-/* PDF teklifi (A4). jsPDF + Geist fontları. */
+/* PDF çıktısı (jsPDF, A4). Her zaman TEK sayfa: sığana kadar ölçeklenir. */
 (function () {
-  const FONT_FILES = {
-    Geist: ["fonts/Geist_400Regular.ttf", "normal"],
-    GeistMd: ["fonts/Geist_500Medium.ttf", "normal"],
-    GeistSb: ["fonts/Geist_600SemiBold.ttf", "normal"],
-    GeistBd: ["fonts/Geist_700Bold.ttf", "normal"]
-  };
-  const fontB64 = {};
-
-  async function loadFont(url) {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error("font " + url);
-    const buf = new Uint8Array(await r.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-    return btoa(bin);
-  }
-  async function registerFonts(doc) {
-    for (const [name, [url, style]] of Object.entries(FONT_FILES)) {
-      if (!fontB64[name]) fontB64[name] = await loadFont(url);
-      const file = name + ".ttf";
-      doc.addFileToVFS(file, fontB64[name]);
-      doc.addFont(file, name, style);
-    }
-  }
-
+  const TP = window.TP;
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  const mix = (rgb, t, base = [255, 255, 255]) => rgb.map((v, i) => Math.round(base[i] + (v - base[i]) * t));
+  const NOTE = "Tooth numbers follow the FDI two-digit system (patient's right side is on the left of the chart).";
 
-  LSQ.buildPdf = async function () {
-    const { jsPDF } = window.jspdf;
-    const q = LSQ.compute();
-    const cur = LSQ.state.currency;
-    const cfg = LSQ.cfg();
-    const branch = LSQ.branch();
-    const premium = LSQ.state.branch === "premium";
-    const ACC = hex(premium ? "#8A6734" : "#0F7C7A");
-    const INK = hex("#13212B"), MUTED = hex("#5C6E79"), LINE = hex("#E1E8EB"), TINT = mix(ACC, 0.1);
-    const money = (n) => LSQ.money(n, cur);
-
+  function build(k, m, logo, chart) {
+    const { jsPDF } = window.jspdf, money = TP.money;
     const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-    await registerFonts(doc);
-    const logo = await LSQ.logoData(LSQ.state.branch);
-    const groupLogo = await LSQ.logoData("group");
+    doc.addFileToVFS("Carlito-Regular.ttf", window.TP_FONTS.regular); doc.addFont("Carlito-Regular.ttf", "Carlito", "normal");
+    doc.addFileToVFS("Carlito-Bold.ttf", window.TP_FONTS.bold); doc.addFont("Carlito-Bold.ttf", "Carlito", "bold");
+    const NAVY = hex("#10263A"), GOLD = hex("#B8873B"), GOLDD = hex("#8A5E1B"), INK = hex("#14212C"), MUTE = hex("#66727E"), LINE = hex("#E4DFD5");
+    const PW = 210, ML = 16, CW = PW - ML * 2, right = PW - ML;
+    const fk = 0.74 + 0.26 * k;
+    const set = (c) => doc.setTextColor(c[0], c[1], c[2]);
+    const font = (b, sz) => { doc.setFont("Carlito", b ? "bold" : "normal"); doc.setFontSize(sz * fk); };
+    const line = (x1, y1, x2, y2, c, w) => { doc.setDrawColor(c[0], c[1], c[2]); doc.setLineWidth(w || 0.2); doc.line(x1, y1, x2, y2); };
+    const txt = (t, x, y, o) => doc.text(Array.isArray(t) ? t : String(t), x, y, o);
 
-    const W = 210, H = 297, M = 16, R = W - M;
-    const FOOT_H = 26;               // alt bilgi alanı
-    const BOTTOM = H - FOOT_H - 6;   // içerik alt sınırı
-    const qNo = LSQ.quoteNo();
-    const font = (f, size, color = INK) => { doc.setFont(f, "normal"); doc.setFontSize(size); doc.setTextColor(color[0], color[1], color[2]); };
-    const hline = (y, color = LINE, w = 0.25, x1 = M, x2 = R) => { doc.setDrawColor(color[0], color[1], color[2]); doc.setLineWidth(w); doc.line(x1, y, x2, y); };
-    const text = (s, x, y, o) => doc.text(Array.isArray(s) ? s.map(String) : String(s), x, y, o);
-    const wrap = (s, w) => doc.splitTextToSize(String(s), w);
-
-    /* ---- Marka bloğu ---- */
-    function brand(x, y, small) {
-      if (logo) {
-        const maxW = small ? 30 : 54, maxH = small ? 9 : 19;
-        const k = Math.min(maxW / logo.w, maxH / logo.h);
-        doc.addImage(logo.dataUrl, logo.type, x, y, logo.w * k, logo.h * k, undefined, "FAST");
-        return logo.h * k;
-      }
-      font("GeistBd", small ? 12 : 21);
-      text("Lara Smile", x, y + (small ? 5 : 8));
-      let yy = y + (small ? 5 : 8);
-      if (premium) { font("GeistSb", small ? 6 : 7.5); doc.setTextColor(ACC[0], ACC[1], ACC[2]); doc.setCharSpace(small ? 0.8 : 1.2); text("PREMIUM", x + 0.2, yy + (small ? 3.3 : 4.5)); doc.setCharSpace(0); yy += small ? 3.3 : 4.5; }
-      if (!small) { font("Geist", 8.5, MUTED); text(cfg.tagline, x, yy + 5); yy += 5; }
-      return yy - y;
+    /* başlık bandı */
+    const HB = 36 - 6 * (1 - k);
+    doc.setFillColor(...NAVY); doc.rect(0, 0, PW, HB, "F");
+    if (logo) { const q = Math.min(60 / logo.w, (HB - 14) / logo.h); doc.addImage(logo.dataUrl, "PNG", ML, HB / 2 - (logo.h * q) / 2, logo.w * q, logo.h * q, undefined, "FAST"); }
+    else {
+      doc.setFont("Carlito", "bold"); doc.setFontSize(22); set([255, 255, 255]); txt(m.clinic.replace(" Premium", ""), ML, HB / 2 + 1);
+      if (m.branch === "premium") { doc.setFontSize(8); set(hex("#D9B26D")); doc.setCharSpace(1.6); txt("PREMIUM", ML, HB / 2 + 6.5); doc.setCharSpace(0); }
     }
+    doc.setFont("Carlito", "bold"); doc.setFontSize(8); set(hex("#D9B26D")); doc.setCharSpace(1.4); txt("TREATMENT PLAN", right, HB / 2 - 4.5, { align: "right" }); doc.setCharSpace(0);
+    doc.setFontSize(17); set([255, 255, 255]); txt(m.no, right, HB / 2 + 3.5, { align: "right" });
+    doc.setFont("Carlito", "normal"); doc.setFontSize(9.5); set(hex("#A9BACB")); txt(m.date, right, HB / 2 + 9, { align: "right" });
 
-    function pageHeader(first) {
-      if (first) {
-        const bh = brand(M, 13, false);
-        font("GeistSb", 7.5, ACC); doc.setCharSpace(1.1); text("TREATMENT QUOTE", R, 16, { align: "right" }); doc.setCharSpace(0);
-        font("GeistBd", 15); text(qNo, R, 23.5, { align: "right" });
-        font("Geist", 9, MUTED); text(LSQ.fmtDate(new Date(LSQ.state.createdAt)), R, 29, { align: "right" });
-        const ly = Math.max(13 + bh, 31) + 5;
-        hline(ly, LINE, 0.3);
-        return ly;
-      }
-      brand(M, 10, true);
-      font("Geist", 8.5, MUTED); text(`Quote ${qNo} (continued)`, R, 14.5, { align: "right" });
-      hline(21, LINE, 0.3);
-      return 21;
-    }
+    let y = HB + 9 * k + 2;
+    font(true, 15); set(INK); txt("Treatment plan and patient acceptance", ML, y); y += 7 * k + 1;
 
-    /* ---- Tablo sütunları ---- */
-    const COL = { name: M, nameW: 94, qty: 124, unit: 158, total: R };
-    function tableHeader(y) {
-      font("GeistSb", 8, ACC);
-      text("Treatment", COL.name, y);
-      text("Qty", COL.qty, y, { align: "center" });
-      text("Unit", COL.unit, y, { align: "right" });
-      text("Total", COL.total, y, { align: "right" });
-      hline(y + 2.4, ACC, 0.5);
-      return y + 2.4;
-    }
+    /* bilgi */
+    const info = [["Patient", m.patient.name || ""], ["Date of birth", m.patient.dob ? TP.fmtDate(m.patient.dob) : ""], ["Passport / ID no.", m.patient.idno], ["Phone", m.patient.phone],
+      ["Dentist", m.dentist], ["Coordinator", m.coordinator], ["Plan date", m.date]].filter((x, i) => i === 0 || x[1]);
+    const colW = CW / 3;
+    font(false, 7.5); set(MUTE); txt("PATIENT", ML, y); font(true, 13.5); set(INK); txt(info[0][1] || "", ML, y + 5.5);
+    if (!info[0][1]) line(ML, y + 6, ML + 70, y + 6, hex("#9AA3AD"), 0.25);
+    y += 11.5;
+    const rest = info.slice(1), rh = 9.8;
+    rest.forEach((it, i) => { const x = ML + (i % 3) * colW, yy = y + Math.floor(i / 3) * rh; font(false, 7.5); set(MUTE); txt(it[0].toUpperCase(), x, yy); font(true, 10.5); set(INK); txt(it[1], x, yy + 4.5, { maxWidth: colW - 3 }); });
+    y += Math.ceil(rest.length / 3) * rh + 0.5;
+    line(ML, y, right, y, LINE, 0.25); y += 3 * k + 1;
 
-    /* ---- Sayfa 1 ---- */
-    let y = pageHeader(true) + 8;
+    /* şema */
+    const cw = 128 * (0.55 + 0.45 * k), ch = (cw * chart.h) / chart.w;
+    doc.addImage(chart.dataUrl, "PNG", (PW - cw) / 2, y, cw, ch, undefined, "FAST"); y += ch + 1;
+    font(false, 7.5); set(hex("#8A95A0")); txt(NOTE, PW / 2, y + 2.5, { align: "center" }); y += 6 * k + 2;
 
-    // Bilgi alanı
-    const patient = LSQ.state.patient.trim() || "Patient";
-    const infoCols = [
-      { x: M, w: 78, label: "Prepared for", val: patient },
-      { x: 100, w: 44, label: "Valid until", val: LSQ.fmtDate(LSQ.validUntil()) },
-      { x: 148, w: R - 148, label: "Coordinator", val: LSQ.coordinatorName() }
-    ].filter((c) => c.val);
-    let infoH = 0;
-    infoCols.forEach((c) => {
-      font("Geist", 8, MUTED); text(c.label, c.x, y);
-      font("GeistSb", 11); const ls = wrap(c.val, c.w); text(ls.slice(0, 2), c.x, y + 5.2);
-      infoH = Math.max(infoH, 5.2 + Math.min(ls.length, 2) * 4.7);
+    /* tablo */
+    const cx = [ML, ML + 46, ML + 112, ML + 124, ML + 150];
+    font(true, 8); set(GOLDD); doc.setCharSpace(0.4);
+    txt("TOOTH / AREA", cx[0] + 1, y + 4); txt("TREATMENT", cx[1], y + 4); txt("QTY", cx[2] + 6, y + 4, { align: "center" });
+    txt("UNIT PRICE", cx[3] + 24, y + 4, { align: "right" }); txt("TOTAL", right - 1, y + 4, { align: "right" }); doc.setCharSpace(0);
+    line(ML, y + 6, right, y + 6, GOLD, 0.5); y += 6;
+    if (!m.rows.length) { font(false, 10); set(MUTE); txt("No treatments added.", PW / 2, y + 8, { align: "center" }); y += 12; }
+    const lh = 4.5 * k + 0.4, pad = 4.4 * k + 0.2, ty = 4.1 + 1.5 * k;
+    m.rows.forEach((r) => {
+      font(true, 10.5); const a = doc.splitTextToSize(r.area, 42);
+      font(false, 10.5); const n = doc.splitTextToSize(r.name, 62);
+      const h = Math.max(a.length, n.length) * lh + pad, by = y + (pad / 2) + lh * 0.75;
+      doc.setFillColor(...hex(r.color)); doc.circle(cx[0] + 1, by - 1.2, 0.9, "F");
+      font(true, 10.5); set(INK); txt(a, cx[0] + 4, by, {});
+      font(false, 10.5); txt(n, cx[1], by);
+      txt(r.qty, cx[2] + 6, by, { align: "center" });
+      txt(r.unit ? money(r.unit) : r.incl ? "Included" : "Free", cx[3] + 24, by, { align: "right" });
+      font(true, 10.5); txt(r.total ? money(r.total) : r.incl ? "Included" : "Free", right - 1, by, { align: "right" });
+      y += h; line(ML, y, right, y, LINE, 0.2);
     });
-    y += infoH + 7;
+    void ty;
 
-    y = tableHeader(y);
-
-    const rowFont = { name: 10, note: 8.5 };
-    const drawRow = (l) => {
-      font("GeistMd", rowFont.name);
-      const nameLines = wrap(l.name, COL.nameW);
-      font("Geist", rowFont.note);
-      const noteLines = l.note ? wrap(l.note, COL.nameW) : [];
-      const h = 3.8 + nameLines.length * 4.5 + (noteLines.length ? noteLines.length * 3.8 + 0.8 : 0) + 3.4;
-      if (y + h > BOTTOM) {
-        doc.addPage();
-        y = pageHeader(false) + 9;
-        y = tableHeader(y);
-      }
-      const ty = y + 3.8 + 3.2;
-      font("GeistMd", rowFont.name); text(nameLines, COL.name, ty, { lineHeightFactor: 1.28 });
-      if (noteLines.length) { font("Geist", rowFont.note, MUTED); text(noteLines, COL.name, ty + nameLines.length * 4.5 + 0.3, { lineHeightFactor: 1.28 }); }
-      font("Geist", 10); text(String(l.qty), COL.qty, ty, { align: "center" });
-      text(money(l.unit), COL.unit, ty, { align: "right" });
-      font("GeistSb", 10); text(money(l.total), COL.total, ty, { align: "right" });
-      y += h;
-      hline(y, LINE, 0.25);
-    };
-    q.lines.forEach(drawRow);
-
-    /* ---- Toplamlar ---- */
-    const sumX = 112;
-    const sumNeed = (q.discount > 0 ? 15 : 0) + 14;
-    if (y + 6 + sumNeed > BOTTOM) { doc.addPage(); y = pageHeader(false) + 4; } else y += 6;
-    if (q.discount > 0) {
-      font("Geist", 10, MUTED); text("Subtotal", sumX, y + 3); text(money(q.subtotal), R, y + 3, { align: "right" });
-      y += 7;
-      const dl = `${q.discountLabel}${q.discountText ? " (" + q.discountText + ")" : ""}`;
-      font("Geist", 10, MUTED); text(wrap(dl, 52)[0], sumX, y + 3);
-      font("GeistSb", 10, hex("#17794A")); text("-" + money(q.discount), R, y + 3, { align: "right" });
-      y += 8;
+    /* toplam */
+    y += 4 * k + 1;
+    const bx = PW - ML - 80;
+    if (m.discount > 0) {
+      font(false, 10.5); set(MUTE); txt("Subtotal", bx + 4, y + 3.5); txt(money(m.subtotal), right - 3, y + 3.5, { align: "right" });
+      txt(m.discountLabel + (m.discountText ? " (" + m.discountText + ")" : ""), bx + 4, y + 8.8);
+      font(true, 10.5); set(hex("#1F7A4D")); txt("-" + money(m.discount), right - 3, y + 8.8, { align: "right" }); y += 12;
     }
-    doc.setFillColor(TINT[0], TINT[1], TINT[2]);
-    doc.roundedRect(sumX - 4, y, R - sumX + 8, 14, 2.5, 2.5, "F");
-    font("GeistMd", 10.5); text("Total", sumX, y + 8.7);
-    font("GeistBd", 17, ACC); text(money(q.total), R - 2, y + 9.4, { align: "right" });
-    y += 14 + 8;
+    doc.setFillColor(...hex("#F4EAD7")); doc.roundedRect(bx, y, 80, 12, 1.5, 1.5, "F");
+    font(true, 11.5); set(INK); txt("Total", bx + 4, y + 7.8); font(true, 17); set(GOLDD); txt(money(m.total), right - 4, y + 8.3, { align: "right" }); y += 12 + 5 * k + 1;
 
-    /* ---- Not ve şartlar ---- */
-    const block = (title, body, size, color, lh) => {
-      font("Geist", size, color);
-      const ls = wrap(body, W - 2 * M);
-      const h = 5 + ls.length * lh + 3;
-      if (y + h > BOTTOM) { doc.addPage(); y = pageHeader(false) + 9; }
-      font("GeistSb", 8, MUTED); text(title, M, y);
-      font("Geist", size, color); text(ls, M, y + 5, { lineHeightFactor: 1.35 });
-      y += h;
-    };
-    if (LSQ.state.note.trim()) block("Note", LSQ.state.note.trim(), 9.5, INK, 4.4);
-    if (cfg.terms) block("Terms", cfg.terms, 8.2, MUTED, 3.9);
-
-    /* ---- Hasta onayı ---- */
-    const signH = 40;
-    if (y + signH + 4 > BOTTOM) { doc.addPage(); y = pageHeader(false) + 9; } else y += 3;
-    doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.setLineWidth(0.3);
-    doc.roundedRect(M, y, W - 2 * M, signH, 2.5, 2.5, "S");
-    font("GeistSb", 9.5); text("Patient acceptance", M + 6, y + 8);
-    font("Geist", 8.5, MUTED); text("I have reviewed this quote and I would like to proceed with the treatments listed above.", M + 6, y + 13.4);
-    const ly = y + 31;
-    const sig = (x, w, label) => { hline(ly, hex("#9FB0B9"), 0.3, x, x + w); font("Geist", 8, MUTED); text(label, x, ly + 4.2); };
-    sig(M + 6, 40, "Patient name");
-    sig(M + 52, 48, "Signature");
-    sig(M + 106, 26, "Date");
-    doc.setFillColor(0, 0, 0);
-    font("Geist", 8.5, INK); if (LSQ.coordinatorName()) text(LSQ.coordinatorName(), M + 138, ly - 2);
-    hline(ly, hex("#9FB0B9"), 0.3, M + 138, R - 6);
-    font("Geist", 8, MUTED); text("Clinic representative", M + 138, ly + 4.2);
-    y += signH;
-
-    /* ---- Alt bilgi ve sayfa numaraları ---- */
-    const pages = doc.getNumberOfPages();
-    const contact = LSQ.contactParts().join("   |   ");
-    const groupText = `${cfg.groupLabel}: ${cfg.groupCompanies.join(", ")}`;
-    for (let p = 1; p <= pages; p++) {
-      doc.setPage(p);
-      const fy = H - FOOT_H;
-      hline(fy, LINE, 0.3);
-      let cy = fy + 6;
-      if (contact) { font("Geist", 8, INK); text(wrap(contact, 140)[0], M, cy); cy += 5; }
-      if (groupLogo) {
-        const k = Math.min(110 / groupLogo.w, 8 / groupLogo.h);
-        doc.addImage(groupLogo.dataUrl, groupLogo.type, M, cy - 2.5, groupLogo.w * k, groupLogo.h * k, undefined, "FAST");
-      } else { font("Geist", 7.6, MUTED); text(wrap(groupText, 150), M, cy + 0.5, { lineHeightFactor: 1.3 }); }
-      font("Geist", 8, MUTED); text(`Page ${p} of ${pages}`, R, fy + 6, { align: "right" });
-      font("Geist", 7.5, MUTED); text(qNo, R, fy + 11, { align: "right" });
+    /* not */
+    if (m.notes) {
+      font(true, 8); set(MUTE); doc.setCharSpace(0.5); txt("NOTES", ML, y); doc.setCharSpace(0); y += 4;
+      font(false, 10); set(INK);
+      m.notes.split(/\n/).forEach((p) => doc.splitTextToSize(p, CW).forEach((l) => { txt(l, ML, y); y += 4.2 * fk; }));
+      y += 3 * k;
     }
 
-    doc.setProperties({ title: `${branch.name} Treatment Quote ${qNo}`, subject: patient, author: branch.name, creator: branch.name });
-    return doc.output("blob");
+    /* onay kutusu */
+    font(false, 9.5); const dl = doc.splitTextToSize(m.declaration, CW - 12);
+    const sg = 15 * k + 7;
+    const sy1 = y + 13.5 + dl.length * 4 * fk + sg, sy2 = sy1 + sg + 4, bh = sy2 + 9 - y;
+    doc.setDrawColor(...hex("#C9D4DA")); doc.setLineWidth(0.3); doc.roundedRect(ML, y, CW, bh, 1.5, 1.5, "S");
+    font(true, 11); set(INK); txt("Patient acceptance", ML + 6, y + 8);
+    font(false, 9.5); set(MUTE); txt(dl, ML + 6, y + 13.5);
+    const sig = (yy, a, b, c, nt) => {
+      const w = [54, 62, 34]; let x = ML + 6;
+      [a, b, c].forEach((lab, i) => {
+        line(x, yy, x + w[i], yy, hex("#9FB0B9"), 0.3);
+        if (i === 0 && nt) { font(false, 10.5); set(INK); txt(nt, x + 1, yy - 1.5); }
+        font(false, 7.5); set(MUTE); txt(lab, x, yy + 3.5); x += w[i] + 7;
+      });
+    };
+    sig(sy1, "Patient name", "Signature", "Date"); sig(sy2, "Dentist", "Signature", "Clinic stamp", m.dentist);
+    const end = y + bh + 2;
+
+    /* altbilgi */
+    line(ML, 283, right, 283, LINE, 0.25);
+    doc.setFont("Carlito", "normal"); doc.setFontSize(8.5); set(INK); txt([m.contact.join("   |   "), m.address].filter(Boolean).join("   |   "), ML, 287.5, { maxWidth: 150 });
+    doc.setFontSize(7); set(hex("#8A95A0")); txt(m.groupLine, ML, 291.5, { maxWidth: CW });
+    doc.setProperties({ title: `${m.clinic} Treatment Plan ${m.no}`, subject: m.patient.name || "", author: m.clinic });
+    return { doc, end };
+  }
+
+  TP.buildPdf = async function () {
+    const m = TP.docModel(), logo = await TP.logoData(m.branch), chart = await TP.chartPNG(3);
+    let out;
+    for (const k of [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52, 0.44, 0.38]) { out = build(k, m, logo, chart); if (out.end <= 280) break; }
+    return out.doc.output("blob");
   };
 })();

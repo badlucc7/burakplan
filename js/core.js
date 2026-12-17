@@ -1,233 +1,196 @@
-/* Çekirdek: durum, kayıt, hesaplama, yardımcılar */
+/* Çekirdek: durum, kayıt, hesaplama, belge modeli */
 (function () {
-  const LSQ = (window.LSQ = {});
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  LSQ.$ = $; LSQ.$$ = $$;
-
-  /* ---------- Küçük olay sistemi ---------- */
-  const bus = {};
-  LSQ.on = (e, fn) => ((bus[e] = bus[e] || []).push(fn));
-  LSQ.emit = (e, d) => (bus[e] || []).forEach((fn) => fn(d));
-
-  /* ---------- Yardımcılar ---------- */
-  LSQ.icon = (name, size = 20) =>
-    `<svg class="ic" viewBox="0 0 256 256" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${(window.ICONS || {})[name] || ""}</svg>`;
-  LSQ.esc = (s) =>
-    String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  LSQ.norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i").toLowerCase();
-  LSQ.clone = (o) => JSON.parse(JSON.stringify(o));
-  LSQ.uid = () => "x" + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
+  const TP = (window.TP = {});
+  const D = window.TP_DATA;
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   };
-  LSQ.store = store;
+  TP.store = store;
+  TP.esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  TP.uid = () => Math.random().toString(36).slice(2, 9);
+  TP.debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
-  LSQ.debounce = (fn, ms = 250) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-
-  LSQ.toast = (msg, err) => {
-    const t = $("#toast");
-    t.textContent = msg;
-    t.classList.toggle("err", !!err);
-    t.classList.add("show");
-    clearTimeout(LSQ._tt);
-    LSQ._tt = setTimeout(() => t.classList.remove("show"), err ? 4200 : 2400);
-  };
-
-  /* Basit onay penceresi. actions: [{label, value, variant}] */
-  LSQ.ask = ({ title, text, actions }) =>
-    new Promise((resolve) => {
-      const dlg = $("#dlg");
-      const body = $("#dlgBody");
-      body.innerHTML = `<h3>${LSQ.esc(title)}</h3>${text ? `<p>${LSQ.esc(text)}</p>` : ""}<div class="btns">${actions
-        .map((a, i) => `<button type="button" class="btn ${a.variant || ""}" data-i="${i}">${LSQ.esc(a.label)}</button>`)
-        .join("")}</div>`;
-      const done = (v) => { dlg.close(); resolve(v); };
-      body.onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) done(actions[+b.dataset.i].value); };
-      dlg.oncancel = () => resolve(null);
-      dlg.showModal();
-    });
-
-  /* ---------- Para birimi ve biçimler ---------- */
-  const SYM = { GBP: "£", EUR: "€" };
-  LSQ.sym = (c) => SYM[c] || "";
-  LSQ.money = (n, cur) => {
-    n = Math.round((n + Number.EPSILON) * 100) / 100;
-    const frac = n % 1 !== 0;
-    return (n < 0 ? "-" : "") + SYM[cur || LSQ.state.currency] + Math.abs(n).toLocaleString("en-GB", { minimumFractionDigits: frac ? 2 : 0, maximumFractionDigits: 2 });
-  };
-  LSQ.fmtDate = (d) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  LSQ.pad = (n, l = 2) => String(n).padStart(l, "0");
+  /* ---------- FDI ---------- */
+  TP.UPPER = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
+  TP.LOWER = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
+  TP.ALL = TP.UPPER.concat(TP.LOWER);
+  TP.ORDER = {}; TP.ALL.forEach((n, i) => (TP.ORDER[n] = i));
+  TP.isTooth = (n) => n in TP.ORDER;
+  TP.sortTeeth = (a) => a.slice().sort((x, y) => TP.ORDER[x] - TP.ORDER[y]);
 
   /* ---------- Ayarlar ---------- */
-  const defaultSettings = () => ({
-    coordinator: window.CLINIC_CONFIG.coordinator,
-    phone: window.CLINIC_CONFIG.phone,
-    email: window.CLINIC_CONFIG.email,
-    website: window.CLINIC_CONFIG.website,
-    address: window.CLINIC_CONFIG.address,
-    validDays: window.CLINIC_CONFIG.validDays,
-    terms: window.CLINIC_CONFIG.terms,
-    logos: { standard: "", premium: "", group: "" }
+  const defSettings = () => ({
+    currency: "GBP", validDays: 30, dentists: "", coordinator: "",
+    phone: "", email: "", website: "", address: "",
+    declaration: D.declaration, logos: { standard: "", premium: "" }
   });
-  LSQ.settings = Object.assign(defaultSettings(), store.get("lsq.settings", {}));
-  LSQ.settings.logos = Object.assign({ standard: "", premium: "", group: "" }, LSQ.settings.logos || {});
-  LSQ.saveSettings = () => store.set("lsq.settings", LSQ.settings);
+  TP.settings = Object.assign(defSettings(), store.get("tp.settings", {}));
+  TP.settings.logos = Object.assign({ standard: "", premium: "" }, TP.settings.logos || {});
+  TP.saveSettings = () => store.set("tp.settings", TP.settings);
 
-  LSQ.cfg = () => Object.assign({}, window.CLINIC_CONFIG, LSQ.settings);
-  LSQ.branch = () => window.CLINIC_CONFIG.branches[LSQ.state.branch];
+  /* ---------- Fiyat listesi ---------- */
+  let pr = store.get("tp.prices", null);
+  if (!pr || !Array.isArray(pr.items) || pr.v !== D.PRICE_VERSION) pr = { v: D.PRICE_VERSION, items: JSON.parse(JSON.stringify(D.items)) };
+  TP.prices = pr;
+  TP.savePrices = () => store.set("tp.prices", TP.prices);
+  TP.cats = D.cats;
+  TP.catOf = (id) => D.cats.find((c) => c.id === id) || D.cats[D.cats.length - 1];
+  TP.item = (id) => TP.prices.items.find((i) => i.id === id);
 
-  /* Logo kaynağı: önce cihazda yüklenen, sonra config yolu */
-  LSQ.logoSrc = (kind) => LSQ.settings.logos[kind] || window.CLINIC_CONFIG.logos[kind] || "";
+  /* ---------- Plan durumu ---------- */
+  const today = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+  TP.newNo = (branch) => {
+    const t = today(); let s = store.get("tp.seq", { d: 0, n: 0 });
+    if (s.d !== t) s = { d: t, n: 0 };
+    s.n += 1; store.set("tp.seq", s);
+    return `${D.branches[branch].prefix}-${String(t).slice(2)}-${String(s.n).padStart(2, "0")}`;
+  };
+  const blank = (branch) => ({
+    v: 1, branch: branch || "premium", no: "", createdAt: Date.now(),
+    patient: { name: "", dob: "", idno: "", phone: "" }, dentist: "", coordinator: TP.settings.coordinator || "",
+    validDays: TP.settings.validDays || 30, notes: "", lines: [], selected: [],
+    discount: { type: "percent", value: 0, label: "Discount" }
+  });
+  TP.newPlan = (keepBranch) => {
+    const b = keepBranch || (TP.state && TP.state.branch) || "premium";
+    TP.state = blank(b); TP.state.no = TP.newNo(b); TP.history = []; TP.persist(); return TP.state;
+  };
+  const loaded = store.get("tp.plan", null);
+  TP.state = loaded && loaded.v === 1 ? Object.assign(blank(loaded.branch), loaded) : null;
+  if (!TP.state) { TP.state = blank("premium"); TP.state.no = TP.newNo("premium"); }
+  TP.state.selected = TP.state.selected || [];
+  TP.history = [];
+  TP.persist = () => store.set("tp.plan", TP.state);
+  TP.persistSoon = TP.debounce(() => TP.persist(), 250);
+  TP.snapshot = () => { TP.history.push(JSON.stringify(TP.state.lines)); if (TP.history.length > 30) TP.history.shift(); };
+  TP.undo = () => { const h = TP.history.pop(); if (!h) return false; TP.state.lines = JSON.parse(h); TP.persist(); return true; };
 
-  const logoCache = {};
-  LSQ.logoData = async (kind) => {
-    const src = LSQ.logoSrc(kind);
-    if (!src) return null;
-    if (logoCache[src]) return logoCache[src];
-    try {
-      let dataUrl = src;
-      if (!src.startsWith("data:")) {
-        const r = await fetch(src);
-        if (!r.ok) return null;
-        const b = await r.blob();
-        dataUrl = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
+  /* ---------- Para / tarih ---------- */
+  const SYM = { GBP: "£", EUR: "€", USD: "$", TRY: "TRY " };
+  TP.sym = () => SYM[TP.settings.currency] || "£";
+  TP.money = (n) => {
+    const v = Math.round((+n || 0) * 100) / 100, neg = v < 0, a = Math.abs(v);
+    const s = a.toLocaleString("en-GB", { minimumFractionDigits: a % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    return (neg ? "-" : "") + TP.sym() + s;
+  };
+  TP.fmtDate = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  TP.validUntil = () => { const d = new Date(TP.state.createdAt); d.setDate(d.getDate() + (+TP.state.validDays || 30)); return d; };
+
+  /* ---------- Satır ekleme ---------- */
+  const markOf = (it) => it.mark || "none";
+  TP.addLines = (it, targets, noSnap) => {
+    /* targets: tooth scope -> diş listesi; arch -> ["upper"|"lower"]; gen -> [null] */
+    if (!noSnap) TP.snapshot();
+    const cat = TP.catOf(it.cat);
+    targets.forEach((t) => {
+      TP.state.lines.push({
+        id: TP.uid(), tid: it.id, name: it.name, cat: it.cat, color: cat.color, mark: markOf(it), incl: !!it.incl, scope: it.scope,
+        tooth: it.scope === "tooth" ? t : null, arch: it.scope === "arch" ? t : null, qty: 1, price: +it.price || 0
+      });
+    });
+    TP.persist();
+  };
+
+  /* paketi ayrı kalemlere aç: çene başına implant + kron + titanyum bar */
+  TP.expandPackage = (pk, jaws, implantId) => {
+    const e = pk.expand, teethFor = (jaw, positions) => (jaw === "upper" ? [1, 2] : [4, 3]).reduce((a, q) => a.concat(positions.map((p) => q * 10 + p)), []);
+    const items = TP.prices.items, imp = e.imp && (items.find((i) => i.id === implantId) || items.find((i) => i.mark === "implant" && i.scope === "tooth"));
+    const crn = e.crown && (items.find((i) => i.id === (e.crownId || "zir")) || { id: "zir", cat: "crown", name: "Zirconia crown", scope: "tooth", price: 0, mark: "crown" });
+    const bar = e.bar && (items.find((i) => i.id === "tibar") || { id: "tibar", cat: "implant", name: "Titanium bar (per jaw)", scope: "arch", price: 0, mark: "none", incl: true });
+    TP.snapshot();
+    jaws.forEach((j) => {
+      if (imp) TP.addLines(imp, TP.sortTeeth(teethFor(j, e.imp)), true);
+      if (crn) TP.addLines(crn, TP.sortTeeth(teethFor(j, [1, 2, 3, 4, 5, 6, 7].filter((p) => p <= e.crown))), true);
+      if (bar) TP.addLines(bar, [j], true);
+    });
+  };
+
+  /* ---------- Hesap ---------- */
+  const catIdx = (c) => Math.max(0, D.cats.findIndex((x) => x.id === c));
+  TP.compute = () => {
+    const S = TP.state, groups = new Map();
+    S.lines.forEach((l) => {
+      const key = l.tid + "|" + l.price + "|" + l.scope;
+      if (!groups.has(key)) groups.set(key, { key, tid: l.tid, name: l.name, cat: l.cat, color: l.color, scope: l.scope, price: l.price, lines: [], teeth: [], arches: [], qty: 0 });
+      const g = groups.get(key); g.lines.push(l);
+      if (l.scope === "tooth") g.teeth.push(l.tooth);
+      else if (l.scope === "arch") g.arches.push(l.arch);
+      g.qty += l.qty || 1;
+    });
+    const list = [...groups.values()];
+    const itemIdx = (g) => { const i = TP.prices.items.findIndex((x) => x.id === g.tid); return i < 0 ? 9999 : i; };
+    list.sort((a, b) => catIdx(a.cat) - catIdx(b.cat) || itemIdx(a) - itemIdx(b) || a.price - b.price);
+    list.forEach((g) => {
+      g.teeth = TP.sortTeeth(g.teeth);
+      g.total = Math.round(g.price * g.qty * 100) / 100;
+      const ar = { upper: "Upper jaw", lower: "Lower jaw" };
+      g.area = g.scope === "tooth" ? g.teeth.join(", ") : g.scope === "arch" ? [...new Set(g.arches)].map((a) => ar[a]).join(", ") : "General";
+    });
+    const subtotal = Math.round(list.reduce((s, g) => s + g.total, 0) * 100) / 100;
+    const d = S.discount || { type: "percent", value: 0 };
+    let discount = 0;
+    if (+d.value > 0) discount = d.type === "percent" ? Math.round(subtotal * Math.min(100, +d.value)) / 100 : Math.min(subtotal, +d.value);
+    discount = Math.round(discount * 100) / 100;
+    const teeth = new Set(S.lines.filter((l) => l.scope === "tooth").map((l) => l.tooth));
+    return {
+      groups: list, subtotal, discount, total: Math.round((subtotal - discount) * 100) / 100,
+      teethCount: teeth.size, count: S.lines.length,
+      discountText: d.type === "percent" ? `${+d.value}%` : ""
+    };
+  };
+
+  /* tahta üzerindeki işaretler: diş -> [{mark,color,cat}] */
+  const VIZ = { ao4: { imp: [6, 4], crown: 7 }, ao6: { imp: [6, 4, 2], crown: 7 }, bridge: { crown: 7 }, ven10: { crown: 5 }, crn10: { crown: 5 } };
+  TP.marksFor = () => {
+    const m = {}, add = (n, o) => (m[n] = m[n] || []).push(o);
+    TP.state.lines.forEach((l) => {
+      if (l.scope === "tooth") add(l.tooth, { mark: l.mark, color: l.color, cat: l.cat });
+      else if (l.scope === "arch" && VIZ[l.viz]) {
+        const v = VIZ[l.viz], arr = l.arch === "upper" ? TP.UPPER : TP.LOWER;
+        arr.forEach((n) => {
+          const p = n % 10;
+          if (v.crown && p <= v.crown) add(n, { mark: "crown", color: l.color, cat: l.cat });
+          if (v.imp && v.imp.indexOf(p) >= 0) add(n, { mark: "implant", color: l.color, cat: l.cat });
+        });
       }
-      const dim = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = rej; im.src = dataUrl; });
-      const type = /^data:image\/png/.test(dataUrl) ? "PNG" : "JPEG";
-      return (logoCache[src] = { dataUrl, type, w: dim.w, h: dim.h });
+    });
+    return m;
+  };
+
+  /* ---------- Logo ---------- */
+  TP.logoSrc = (branch) => TP.settings.logos[branch] || D.logos[branch] || "";
+  const cache = {};
+  TP.logoData = async (branch) => {
+    const src = TP.logoSrc(branch); if (!src) return null;
+    if (cache[src]) return cache[src];
+    try {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+      const c = document.createElement("canvas"); const k = Math.min(1, 900 / im.naturalWidth);
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      return (cache[src] = { dataUrl: c.toDataURL("image/png"), w: c.width, h: c.height });
     } catch (e) { return null; }
   };
 
-  /* ---------- Fiyat listesi ---------- */
-  const basePrices = () => ({ baseVersion: window.PRICE_LIST.version, customized: false, items: LSQ.clone(window.PRICE_LIST.items) });
-  let pr = store.get("lsq.prices", null);
-  LSQ.pendingPriceUpdate = false;
-  if (!pr || !Array.isArray(pr.items)) pr = basePrices();
-  else if (pr.baseVersion !== window.PRICE_LIST.version) {
-    if (pr.customized) LSQ.pendingPriceUpdate = true;
-    else pr = basePrices();
-  }
-  LSQ.prices = pr;
-  LSQ.savePrices = () => { LSQ.prices.customized = true; store.set("lsq.prices", LSQ.prices); LSQ.emit("prices"); };
-  LSQ.applyDefaultPrices = () => { LSQ.prices = basePrices(); store.set("lsq.prices", LSQ.prices); LSQ.pendingPriceUpdate = false; LSQ.emit("prices"); };
-  LSQ.keepMyPrices = () => { LSQ.prices.baseVersion = window.PRICE_LIST.version; store.set("lsq.prices", LSQ.prices); LSQ.pendingPriceUpdate = false; };
-  LSQ.itemById = (id) => LSQ.prices.items.find((i) => i.id === id);
-  LSQ.catLabel = (id) => (window.PRICE_CATS.find((c) => c.id === id) || { label: "Diğer" }).label;
-
-  /* ---------- Teklif durumu ---------- */
-  const freshState = () => ({
-    branch: "standard",
-    currency: window.CLINIC_CONFIG.currency || "GBP",
-    step: "items",
-    seq: 1,
-    createdAt: new Date().toISOString(),
-    qty: {}, notes: {}, override: {},
-    patient: "",
-    coordinator: "",
-    validDays: 0,
-    discount: { mode: "percent", value: 0, desc: "" },
-    note: ""
-  });
-  LSQ.freshState = freshState;
-  LSQ.state = Object.assign(freshState(), store.get("lsq.state", {}));
-  LSQ.state.discount = Object.assign({ mode: "percent", value: 0, desc: "" }, LSQ.state.discount || {});
-  const persist = LSQ.debounce(() => store.set("lsq.state", LSQ.state), 200);
-  LSQ.touch = () => { persist(); LSQ.emit("state"); };
-
-  LSQ.newQuote = () => {
-    const keep = { branch: LSQ.state.branch, currency: LSQ.state.currency };
-    const nextSeq = nextSeqFor(new Date());
-    LSQ.state = Object.assign(freshState(), keep, { seq: nextSeq });
-    store.set("lsq.state", LSQ.state);
-    LSQ.emit("reset");
-  };
-  function nextSeqFor(d) {
-    const key = "lsq.seq." + d.getFullYear() + LSQ.pad(d.getMonth() + 1) + LSQ.pad(d.getDate());
-    const n = (store.get(key, 0) || 0) + 1;
-    store.set(key, n);
-    return n;
-  }
-  /* İlk açılışta bugünün sırasını al */
-  if (!store.get("lsq.state", null)) { LSQ.state.seq = nextSeqFor(new Date()); store.set("lsq.state", LSQ.state); }
-
-  LSQ.quoteNo = () => {
-    const d = new Date(LSQ.state.createdAt);
-    return `${LSQ.branch().prefix}-${d.getFullYear()}${LSQ.pad(d.getMonth() + 1)}${LSQ.pad(d.getDate())}-${LSQ.pad(LSQ.state.seq, 3)}`;
-  };
-
-  LSQ.unitPrice = (item) => {
-    const o = LSQ.state.override[item.id];
-    if (o != null && o !== "" && !isNaN(o)) return +o;
-    return +item[LSQ.state.currency.toLowerCase()] || 0;
-  };
-  LSQ.listPrice = (item) => +item[LSQ.state.currency.toLowerCase()] || 0;
-
-  LSQ.validDays = () => +LSQ.state.validDays || +LSQ.settings.validDays || 30;
-  LSQ.validUntil = () => { const d = new Date(LSQ.state.createdAt); d.setDate(d.getDate() + LSQ.validDays()); return d; };
-  LSQ.coordinatorName = () => LSQ.state.coordinator || LSQ.settings.coordinator || "";
-
-  LSQ.compute = () => {
-    const s = LSQ.state;
-    const lines = [];
-    LSQ.prices.items.forEach((it) => {
-      const q = +s.qty[it.id] || 0;
-      if (q > 0) {
-        const unit = LSQ.unitPrice(it);
-        lines.push({ id: it.id, name: it.name, qty: q, unit, total: unit * q, note: (s.notes[it.id] || "").trim() });
-      }
-    });
-    const subtotal = lines.reduce((a, l) => a + l.total, 0);
-    const dv = Math.max(0, +s.discount.value || 0);
-    let discount = s.discount.mode === "percent" ? subtotal * Math.min(dv, 100) / 100 : Math.min(dv, subtotal);
-    discount = Math.round(discount * 100) / 100;
-    const total = Math.round((subtotal - discount) * 100) / 100;
+  /* ---------- Belge modeli (önizleme, PDF ve Word aynı veriyi kullanır) ---------- */
+  TP.docModel = () => {
+    const S = TP.state, q = TP.compute(), st = TP.settings, br = D.branches[S.branch];
+    const d = S.discount || {};
     return {
-      lines, subtotal, discount, total, count: lines.length,
-      units: lines.reduce((a, l) => a + l.qty, 0),
-      discountLabel: s.discount.desc || window.CLINIC_CONFIG.defaultDiscountText,
-      discountText: s.discount.mode === "percent" ? `${dv}%` : ""
+      branch: S.branch, clinic: br.name, tagline: D.tagline, groupLine: D.groupLine, no: S.no,
+      date: TP.fmtDate(S.createdAt), valid: TP.fmtDate(TP.validUntil()),
+      patient: S.patient, dentist: S.dentist, coordinator: S.coordinator,
+      rows: q.groups.map((g) => ({ incl: g.lines[0].incl, name: g.name, area: g.area, qty: g.qty, unit: g.price, total: g.total, color: g.color, scope: g.scope })),
+      teethCount: q.teethCount, subtotal: q.subtotal, discount: q.discount,
+      discountLabel: (d.label || "Discount").trim() || "Discount", discountText: q.discountText, total: q.total,
+      notes: (S.notes || "").trim(), declaration: (st.declaration || "").trim(),
+      contact: [st.phone, st.email, st.website].filter(Boolean), address: st.address || ""
     };
   };
-
-  /* ---------- Dosya adı ve paylaşım ---------- */
-  LSQ.fileBase = () => {
-    const name = (LSQ.state.patient || "Patient").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "Patient";
-    return `${LSQ.branch().name.replace(/\s+/g, "")}_Quote_${name}_${LSQ.quoteNo()}`;
-  };
-  LSQ.deliver = async (blob, filename) => {
-    const coarse = window.matchMedia && matchMedia("(pointer:coarse)").matches;
-    try {
-      const file = new File([blob], filename, { type: blob.type });
-      if (coarse && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: filename });
-        return;
-      }
-    } catch (e) { if (e && e.name === "AbortError") return; }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-  };
-
-  /* Sayı animasyonu: toplam değiştiğinde yumuşak geçiş */
-  LSQ.tween = (el, to, fmt) => {
-    const from = +el.dataset.v || 0;
-    el.dataset.v = to;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || from === to) { el.textContent = fmt(to); return; }
-    cancelAnimationFrame(el._raf);
-    const t0 = performance.now(), dur = 380;
-    const step = (t) => {
-      const k = Math.min(1, (t - t0) / dur);
-      const e = 1 - Math.pow(1 - k, 3);
-      el.textContent = fmt(from + (to - from) * e);
-      if (k < 1) el._raf = requestAnimationFrame(step); else el.textContent = fmt(to);
-    };
-    el._raf = requestAnimationFrame(step);
+  TP.filename = (ext) => {
+    const n = (TP.state.patient.name || "patient").trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+    return `Treatment-Plan-${TP.state.no}-${n}.${ext}`;
   };
 })();
