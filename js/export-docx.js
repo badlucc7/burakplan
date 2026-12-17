@@ -6,7 +6,7 @@
   TP.buildDocx = async function () {
     const D = window.docx;
     const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType, ImageRun, Footer, Header, PageNumber, TabStopType, VerticalAlign, TableLayoutType, HeightRule } = D;
-    const m = TP.docModel(), money = TP.money;
+    const m = TP.docModel(), money = TP.money, L = m.L;
     const NAVY = "10263A", GOLD = "B8873B", GOLDD = "8A5E1B", TINT = "F4EAD7", INK = "14212C", MUTED = "66727E", LINE = "E4DFD5", FONT = "Calibri";
     const logo = await TP.logoData(m.branch);
     const chart = await TP.chartPNG(3);
@@ -22,8 +22,8 @@
       margins: { top: o.mt == null ? 50 : o.mt, bottom: o.mb == null ? 50 : o.mb, left: o.ml == null ? 0 : o.ml, right: o.mr == null ? 0 : o.mr }, columnSpan: o.span
     });
     const table = (rows, w) => new Table({ rows, width: { size: w.reduce((a, b) => a + b, 0), type: WidthType.DXA }, columnWidths: w, layout: TableLayoutType.FIXED, borders: { ...noB, insideHorizontal: NB, insideVertical: NB } });
-    const nrows = m.rows.length + (m.notes ? 1 : 0);
-    const T = nrows <= 4 ? 0 : nrows <= 7 ? 1 : nrows <= 11 ? 2 : nrows <= 16 ? 3 : 4;
+    const nrows = m.rows.length + (m.notes ? 1 : 0) + (m.lang === "ru" || m.lang === "de" || m.lang === "fr" ? 2 : 0);
+    const T = nrows <= 3 ? 0 : nrows <= 6 ? 1 : nrows <= 10 ? 2 : nrows <= 15 ? 3 : 4;
     const LH = [60, 52, 46, 40, 34][T], HP = [240, 190, 150, 120, 90][T], CWP = [440, 390, 340, 300, 260][T], RP = [90, 60, 40, 28, 18][T], FS = [10.5, 10, 9.5, 9, 8.5][T], IM = [70, 50, 36, 26, 20][T], SH = [600, 520, 440, 380, 340][T], G1 = [180, 120, 80, 50, 30][T];
     const CW = 9638;
     const gap = (n) => new Paragraph({ children: [], spacing: { before: n } });
@@ -40,40 +40,39 @@
     const head = table([new TableRow({ children: [
       cell(brand, 5400, { fill: NAVY, v: VerticalAlign.CENTER, mt: HP, mb: HP, ml: 320 }),
       cell([
-        P(R("TREATMENT PLAN", { size: 8, bold: true, color: "D9B26D", sp: 30 }), { align: AlignmentType.RIGHT }),
+        P(R(L.plan, { size: 8, bold: true, color: "D9B26D", sp: 30 }), { align: AlignmentType.RIGHT }),
         P(R(m.no, { size: 16, bold: true, color: "FFFFFF" }), { align: AlignmentType.RIGHT, before: 30 }),
         P(R(m.date, { size: 9.5, color: "A9BACB" }), { align: AlignmentType.RIGHT, before: 20 })
       ], CW - 5400, { fill: NAVY, v: VerticalAlign.CENTER, mt: HP, mb: HP, mr: 320 })
     ] })], [5400, CW - 5400]);
 
     /* ---- bilgi ---- */
-    const info = [["Patient", m.patient.name || ""], ["Date of birth", m.patient.dob ? TP.fmtDate(m.patient.dob) : ""], ["Passport / ID no.", m.patient.idno], ["Phone", m.patient.phone],
-      ["Dentist", m.dentist], ["Coordinator", m.coordinator], ["Plan date", m.date]].filter((x, i) => i === 0 || x[1]);
+    const info = m.infoRows;
     const rest = info.slice(1), iw = [3200, 3200, CW - 6400], irows = [];
-    irows.push(new TableRow({ children: [cell([P(R("PATIENT", { size: 8, color: MUTED, sp: 20 })), P(R(info[0][1] || " ", { size: 14, bold: true }), { before: 20 })], CW, { span: 3, borders: { ...noB, bottom: hair(LINE, 4) }, mb: 100 })] }));
+    irows.push(new TableRow({ children: [cell([P(R(TP.up(L.patient), { size: 8, color: MUTED, sp: 20 })), P(R(info[0][1] || " ", { size: 14, bold: true }), { before: 20 })], CW, { span: 3, borders: { ...noB, bottom: hair(LINE, 4) }, mb: 100 })] }));
     for (let i = 0; i < rest.length; i += 3) {
-      irows.push(new TableRow({ cantSplit: true, children: [0, 1, 2].map((j) => { const it = rest[i + j]; return cell(it ? [P(R(it[0].toUpperCase(), { size: 7.5, color: MUTED, sp: 20 })), P(R(it[1], { size: 10.5, bold: true }), { before: 10 })] : [], iw[j], { mt: IM, mb: 30 }); }) }));
+      irows.push(new TableRow({ cantSplit: true, children: [0, 1, 2].map((j) => { const it = rest[i + j]; return cell(it ? [P(R(TP.up(it[0]), { size: 7.5, color: MUTED, sp: 20 })), P(R(it[1], { size: 10.5, bold: true }), { before: 10 })] : [], iw[j], { mt: IM, mb: 30 }); }) }));
     }
     const infoTable = new Table({ rows: irows, width: { size: CW, type: WidthType.DXA }, columnWidths: iw, layout: TableLayoutType.FIXED, borders: { ...noB, insideHorizontal: NB, insideVertical: NB } });
 
     /* ---- şema ---- */
     const cwpx = CWP, chpx = Math.round((cwpx * chart.h) / chart.w);
     const chartP = new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 160, after: 20 }, children: [new ImageRun({ type: "png", data: bytes(chart.dataUrl), transformation: { width: cwpx, height: chpx }, altText: { name: "Dental chart", description: "Dental chart", title: "Dental chart" } })] });
-    const fdi = P(R("Tooth numbers follow the FDI two-digit system (patient's right side is on the left of the chart).", { size: 7.5, color: "8A95A0" }), { align: AlignmentType.CENTER, after: 80 });
+    const fdi = P(R(L.fdi, { size: 7.5, color: "8A95A0" }), { align: AlignmentType.CENTER, after: 80 });
 
     /* ---- kalemler ---- */
     const CWS = [2300, 3600, 700, 1500, 1538];
     const th = (t, w, al) => cell(P(R(t, { size: 8, bold: true, color: GOLDD, sp: 20 }), { align: al }), w, { borders: { ...noB, bottom: hair(GOLD, 10) }, mt: 90, mb: 70, ml: al ? 0 : 60 });
-    const rows = [new TableRow({ tableHeader: true, cantSplit: true, children: [th("TOOTH / AREA", CWS[0]), th("TREATMENT", CWS[1]), th("QTY", CWS[2], AlignmentType.CENTER), th("UNIT PRICE", CWS[3], AlignmentType.RIGHT), th("TOTAL", CWS[4], AlignmentType.RIGHT)] })];
-    if (!m.rows.length) rows.push(new TableRow({ children: [cell(P(R("No treatments added.", { size: 10, color: MUTED }), { align: AlignmentType.CENTER }), CW, { span: 5, mt: 200, mb: 200 })] }));
+    const rows = [new TableRow({ tableHeader: true, cantSplit: true, children: [th(L.area, CWS[0]), th(L.treatment, CWS[1]), th(L.qty, CWS[2], AlignmentType.CENTER), th(L.unit, CWS[3], AlignmentType.RIGHT), th(L.total, CWS[4], AlignmentType.RIGHT)] })];
+    if (!m.rows.length) rows.push(new TableRow({ children: [cell(P(R(L.none, { size: 10, color: MUTED }), { align: AlignmentType.CENTER }), CW, { span: 5, mt: 200, mb: 200 })] }));
     m.rows.forEach((r) => {
       const b = { ...noB, bottom: hair(LINE, 4) };
       rows.push(new TableRow({ cantSplit: true, children: [
         cell(P(R(r.area, { size: FS, bold: true })), CWS[0], { borders: b, mt: RP, mb: RP, ml: 60, mr: 100 }),
         cell(P(R(r.name, { size: FS })), CWS[1], { borders: b, mt: RP, mb: RP, mr: 100 }),
         cell(P(R(r.qty, { size: FS }), { align: AlignmentType.CENTER }), CWS[2], { borders: b, mt: RP, mb: RP }),
-        cell(P(R(r.unit ? money(r.unit) : r.incl ? "Included" : "Free", { size: FS }), { align: AlignmentType.RIGHT }), CWS[3], { borders: b, mt: RP, mb: RP }),
-        cell(P(R(r.total ? money(r.total) : r.incl ? "Included" : "Free", { size: FS, bold: true }), { align: AlignmentType.RIGHT }), CWS[4], { borders: b, mt: RP, mb: RP })
+        cell(P(R(r.unit ? money(r.unit) : r.incl ? L.incl : L.free, { size: FS }), { align: AlignmentType.RIGHT }), CWS[3], { borders: b, mt: RP, mb: RP }),
+        cell(P(R(r.total ? money(r.total) : r.incl ? L.incl : L.free, { size: FS, bold: true }), { align: AlignmentType.RIGHT }), CWS[4], { borders: b, mt: RP, mb: RP })
       ] }));
     });
     const items = table(rows, CWS);
@@ -82,18 +81,18 @@
     const SW = [4700, 2900, 2038], sr = [];
     const left = [];
     if (m.discount > 0) {
-      sr.push(new TableRow({ children: [cell(left, SW[0]), cell(P(R("Subtotal", { size: 10.5, color: MUTED })), SW[1]), cell(P(R(money(m.subtotal), { size: 10.5, color: MUTED }), { align: AlignmentType.RIGHT }), SW[2])] }));
+      sr.push(new TableRow({ children: [cell(left, SW[0]), cell(P(R(L.subtotal, { size: 10.5, color: MUTED })), SW[1]), cell(P(R(money(m.subtotal), { size: 10.5, color: MUTED }), { align: AlignmentType.RIGHT }), SW[2])] }));
       sr.push(new TableRow({ children: [cell([], SW[0]), cell(P(R(m.discountLabel + (m.discountText ? " (" + m.discountText + ")" : ""), { size: 10.5, color: MUTED })), SW[1]), cell(P(R("-" + money(m.discount), { size: 10.5, bold: true, color: "1F7A4D" }), { align: AlignmentType.RIGHT }), SW[2])] }));
     }
     sr.push(new TableRow({ children: [cell(m.discount > 0 ? [] : left, SW[0], { mt: 100 }),
-      cell(P(R("Total", { size: 11.5, bold: true })), SW[1], { fill: TINT, v: VerticalAlign.CENTER, mt: 100, mb: 100, ml: 160 }),
+      cell(P(R(L.grand, { size: 11.5, bold: true })), SW[1], { fill: TINT, v: VerticalAlign.CENTER, mt: 100, mb: 100, ml: 160 }),
       cell(P(R(money(m.total), { size: 17, bold: true, color: GOLDD }), { align: AlignmentType.RIGHT }), SW[2], { fill: TINT, v: VerticalAlign.CENTER, mt: 70, mb: 70, mr: 160 })] }));
     const sums = table(sr, SW);
 
     /* ---- not / şartlar ---- */
     const blocks = [];
     if (m.notes) {
-      blocks.push(P(R("NOTES", { size: 8, bold: true, color: MUTED, sp: 20 }), { before: 160, keepNext: true }));
+      blocks.push(P(R(TP.up(L.notes), { size: 8, bold: true, color: MUTED, sp: 20 }), { before: 160, keepNext: true }));
       m.notes.split(/\n/).forEach((l) => blocks.push(P(R(l, { size: 10.5 }), { before: 30 })));
     }
 
@@ -108,10 +107,10 @@
       ] }),
       new TableRow({ cantSplit: true, children: [cell(lbl(a), sw[0]), cell([], sw[1]), cell(lbl(b), sw[2]), cell([], sw[3]), cell(lbl(c), sw[4])] })
     ];
-    const sigT = table([...sigRow("Patient name", "Signature", "Date"), ...sigRow("Dentist", "Signature", "Clinic stamp", m.dentist)], sw);
+    const sigT = table([...sigRow(L.pname, L.sign, L.date), ...sigRow(L.dentist, L.sign, L.stamp, m.dentist)], sw);
     const accept = new Table({
       rows: [new TableRow({ cantSplit: true, children: [new TableCell({
-        children: [P(R("Patient acceptance", { size: 11, bold: true }), { keepNext: true }), P(R(m.declaration, { size: 9.5, color: MUTED }), { before: 40, after: 60, keepNext: true }), sigT],
+        children: [P(R(L.accept, { size: 11, bold: true }), { keepNext: true }), P(R(m.declaration, { size: 9.5, color: MUTED }), { before: 40, after: 60, keepNext: true }), sigT],
         width: { size: CW, type: WidthType.DXA }, borders: box, margins: { top: 140, bottom: 100, left: 260, right: 260 }
       })] })],
       width: { size: CW, type: WidthType.DXA }, columnWidths: [CW], layout: TableLayoutType.FIXED
@@ -122,8 +121,8 @@
     const foot = new Footer({ children: [
       new Paragraph({ border: { top: hair(LINE, 6) }, spacing: { after: 20 }, tabStops: [{ type: TabStopType.RIGHT, position: CW }], children: [
         R(contact || " ", { size: 8.5 }), new TextRun({ text: "\t", font: FONT, size: 17 }),
-        new TextRun({ text: "Page ", font: FONT, size: 17, color: MUTED }), new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 17, color: MUTED }),
-        new TextRun({ text: " of ", font: FONT, size: 17, color: MUTED }), new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FONT, size: 17, color: MUTED })
+        new TextRun({ text: L.page + " ", font: FONT, size: 17, color: MUTED }), new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 17, color: MUTED }),
+        new TextRun({ text: " " + L.of + " ", font: FONT, size: 17, color: MUTED }), new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FONT, size: 17, color: MUTED })
       ] }),
       P(R(m.groupLine, { size: 7, color: "8A95A0" }))
     ] });
@@ -134,7 +133,7 @@
       sections: [{
         properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 600, bottom: 1200, left: 1134, right: 1134, footer: 400 } } },
         footers: { default: foot },
-        children: [head, gap(G1), P(R("Treatment plan and patient acceptance", { size: 15, bold: true }), { after: 120 }), infoTable, chartP, fdi, items, gap(80), sums, ...blocks, gap(G1 + 60), accept]
+        children: [head, gap(G1), P(R(L.title, { size: 15, bold: true }), { after: 120 }), infoTable, chartP, fdi, items, gap(80), sums, ...blocks, gap(G1 + 60), accept]
       }]
     });
     return Packer.toBlob(doc);

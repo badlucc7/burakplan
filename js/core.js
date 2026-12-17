@@ -49,7 +49,7 @@
   };
   const blank = (branch) => ({
     v: 1, branch: branch || "premium", no: "", createdAt: Date.now(),
-    patient: { name: "", dob: "", idno: "", phone: "" }, dentist: "", coordinator: TP.settings.coordinator || "",
+    patient: { name: "", dob: "", idno: "", phone: "" }, lang: "en", dentist: "", coordinator: TP.settings.coordinator || "",
     validDays: TP.settings.validDays || 30, notes: "", lines: [], selected: [],
     discount: { type: "percent", value: 0, label: "Discount" }
   });
@@ -75,7 +75,6 @@
     const s = a.toLocaleString("en-GB", { minimumFractionDigits: a % 1 ? 2 : 0, maximumFractionDigits: 2 });
     return (neg ? "-" : "") + TP.sym() + s;
   };
-  TP.fmtDate = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   TP.validUntil = () => { const d = new Date(TP.state.createdAt); d.setDate(d.getDate() + (+TP.state.validDays || 30)); return d; };
 
   /* ---------- Satır ekleme ---------- */
@@ -176,16 +175,19 @@
 
   /* ---------- Belge modeli (önizleme, PDF ve Word aynı veriyi kullanır) ---------- */
   TP.docModel = () => {
-    const S = TP.state, q = TP.compute(), st = TP.settings, br = D.branches[S.branch];
-    const d = S.discount || {};
+    const S = TP.state, q = TP.compute(), st = TP.settings, br = D.branches[S.branch], L = TP.L();
+    const d = S.discount || {}, lab = (d.label || "").trim();
+    const area = (g) => g.scope === "tooth" ? g.teeth.join(", ") : g.scope === "arch" ? [...new Set(g.arches)].map((a) => (a === "upper" ? L.upper : L.lower)).join(", ") : L.general;
+    const patient = S.patient;
     return {
-      branch: S.branch, clinic: br.name, tagline: D.tagline, groupLine: D.groupLine, no: S.no,
+      branch: S.branch, clinic: br.name, tagline: D.tagline, groupLine: L.group, no: S.no, L, lang: TP.lang(),
       date: TP.fmtDate(S.createdAt), valid: TP.fmtDate(TP.validUntil()),
-      patient: S.patient, dentist: S.dentist, coordinator: S.coordinator,
-      rows: q.groups.map((g) => ({ incl: g.lines[0].incl, name: g.name, area: g.area, qty: g.qty, unit: g.price, total: g.total, color: g.color, scope: g.scope })),
+      patient, dentist: S.dentist, coordinator: S.coordinator,
+      infoRows: [[L.patient, patient.name || ""], [L.dob, patient.dob ? TP.fmtDate(patient.dob) : ""], [L.idno, patient.idno], [L.phone, patient.phone], [L.dentist, S.dentist], [L.coordinator, S.coordinator], [L.planDate, TP.fmtDate(S.createdAt)]].filter((x, i) => i === 0 || x[1]),
+      rows: q.groups.map((g) => ({ incl: g.lines[0].incl, name: TP.tname(g.tid, g.name), area: area(g), qty: g.qty, unit: g.price, total: g.total, color: g.color, scope: g.scope })),
       teethCount: q.teethCount, subtotal: q.subtotal, discount: q.discount,
-      discountLabel: (d.label || "Discount").trim() || "Discount", discountText: q.discountText, total: q.total,
-      notes: (S.notes || "").trim(), declaration: (st.declaration || "").trim(),
+      discountLabel: !lab || lab === "Discount" ? L.discount : lab, discountText: q.discountText, total: q.total,
+      notes: (S.notes || "").trim(), declaration: TP.decl(),
       contact: [st.phone, st.email, st.website].filter(Boolean), address: st.address || ""
     };
   };

@@ -84,9 +84,9 @@
     const used = {}; let imp = false, ext = false; const mk = TP.marksFor();
     Object.keys(mk).forEach((n) => mk[n].forEach((l) => { if (l.mark === "implant") imp = true; else if (l.mark === "extract") ext = true; else if (l.mark !== "none") used[l.cat] = true; }));
     const items = [];
-    if (imp) items.push({ t: "Implant", k: "imp" });
-    TP.cats.forEach((c) => { if (used[c.id]) items.push({ t: c.label, k: "dot", c: c.color }); });
-    if (ext) items.push({ t: "Extraction", k: "ext" });
+    if (imp) items.push({ t: TP.L().implantL, k: "imp" });
+    TP.cats.forEach((c) => { if (used[c.id]) items.push({ t: TP.L().cats[c.id] || c.label, k: "dot", c: c.color }); });
+    if (ext) items.push({ t: TP.L().extraction, k: "ext" });
     if (!items.length) return "";
     const wd = items.map((i) => i.t.length * 5.6 + 30), tot = wd.reduce((a, b) => a + b, 0);
     let x = (width - tot) / 2, y = HH + 14, s = "";

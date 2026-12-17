@@ -122,6 +122,8 @@ body.has-sel .it{opacity:1}
 .disc .dl{flex:1;min-width:110px}
 
 .pat-card .f.first{margin-top:0}.pat-card .f{margin-top:10px}
+.langrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}.langrow>span{font-size:12.5px;font-weight:600;color:var(--mute)}.langrow.top{margin:0 0 4px}
+.lang-seg button{padding:7px 11px}
 .plan-exp{display:flex;gap:8px;margin-top:14px}.plan-exp .btn{flex:1;min-width:0}
 .sheet{text-transform:none}
 /* ---- form ---- */

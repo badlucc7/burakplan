@@ -210,7 +210,11 @@
   function afterChange() { renderChart(); renderItems(); renderPlan(); $("#tabTotal").textContent = TP.compute().count ? TP.money(TP.compute().total) : ""; TP.persistSoon(); }
 
   /* ---------- belge sekmesi ---------- */
+  function renderLang() {
+    $$(".lang-seg").forEach((el) => (el.innerHTML = TP.langs.map(([k, l]) => `<button type="button" data-l="${k}" class="${TP.lang() === k ? "on" : ""}">${l}</button>`).join("")));
+  }
   function fillPat() {
+    renderLang();
     const s = S(); $("#qName").value = s.patient.name; $("#qId").value = s.patient.idno; $("#qDob").value = s.patient.dob; $("#qDent").value = s.dentist;
     $("#dentList").innerHTML = (TP.settings.dentists || "").split(/\n/).map((x) => x.trim()).filter(Boolean).map((x) => `<option value="${esc(x)}">`).join("");
   }
@@ -224,7 +228,7 @@
   }
   function renderPreview() {
     const q = TP.compute();
-    $("#sheet").innerHTML = TP.previewHTML();
+    $("#sheet").lang = TP.lang(); $("#sheet").innerHTML = TP.previewHTML();
     $("#expSum").innerHTML = q.count ? `<b>${q.teethCount} diş</b>, ${q.count} kalem · Toplam <b>${TP.money(q.total)}</b>` : "Plana henüz tedavi eklenmedi.";
     fitSheet();
   }
@@ -321,6 +325,10 @@
     bindDoc(); bindSettings();
     $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
     bindDrag();
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest(".lang-seg [data-l]"); if (!b) return;
+      S().lang = b.dataset.l; TP.persist(); renderLang(); renderChart(); if (document.body.dataset.view === "doc") renderPreview();
+    });
     $(".qs").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) quick(b.dataset.q); });
     $("#typed").addEventListener("submit", (e) => {
       e.preventDefault(); const v = parseTeeth($("#typedIn").value);

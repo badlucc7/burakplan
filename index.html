@@ -68,6 +68,7 @@
             <label class="f"><span>Doğum tarihi</span><input id="qDob" type="date"></label>
           </div>
           <label class="f"><span>Diş hekimi</span><input id="qDent" list="dentList" autocomplete="off" placeholder="Dr. ..."></label>
+          <div class="langrow"><span>Belge dili</span><div class="seg lang-seg"></div></div>
         </div>
         <div class="card plan-card">
           <div class="card-h"><h2>Tedavi planı</h2><button type="button" class="link" id="btnUndo">Geri al</button></div>
@@ -94,6 +95,7 @@
         </div>
         <div class="card">
           <h2>Klinik</h2>
+          <div class="langrow top"><span>Belge dili</span><div class="seg lang-seg"></div></div>
           <div class="seg" id="branchSeg"><button type="button" data-b="standard">Lara Smile</button><button type="button" data-b="premium">Lara Smile Premium</button></div>
           <label class="f"><span>Diş hekimi</span><input id="dDentist" list="dentList" autocomplete="off" placeholder="Dr. ..."></label>
           <datalist id="dentList"></datalist>
@@ -155,6 +157,7 @@
 <script src="js/logo-data.js"></script>
 <script src="js/data.js"></script>
 <script src="js/core.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/chart.js"></script>
 <script src="js/preview.js"></script>
 <script src="js/fonts.js"></script>
